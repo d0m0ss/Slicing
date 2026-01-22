@@ -1,0 +1,76 @@
+version: '3.8'
+
+services:
+  db:
+    image: postgres:14.4-alpine
+    container_name: slicing_db
+    environment:
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d ${DB_NAME:-slicing} -h localhost -p 5432"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - slicing_network
+
+  migrate:
+    image: migrate/migrate:latest
+    container_name: slicing_migrate
+    command: [
+      "-path=/migrations",
+      "-database",
+      "postgres://${DB_USER:-postgres}:${DB_PASSWORD:-postgres}@db:5432/${DB_NAME:-slicing}?sslmode=disable",
+      "up"
+    ]
+    volumes:
+      - ./internal/app/infra/migrations:/migrations:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - slicing_network
+    restart: "no"
+
+  app:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    container_name: slicing_app
+    environment:
+        - SKIP_ENV_FILE=1
+        - SERVER_HOST=0.0.0.0
+        - SERVER_PORT=8093
+        - CORS_ORIGINS=*
+        - DEBUG=True
+        - DB_HOST=db
+        - DB_PORT=5432
+        - DB_USER=${DB_USER}
+        - DB_PASSWORD=${DB_PASSWORD}
+        - DB_NAME=${DB_NAME}
+    volumes:
+      - ./.env:/app/.env:ro
+    ports:
+      - "${APP_PORT:-8093}:8093"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - slicing_network
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+
+networks:
+  slicing_network:
+    driver: bridge
+    # external: true

@@ -1,0 +1,1 @@
+DELETE FROM materials WHERE name IN ('acrylic_12mm','quartz_a_20mm','quartz_b_20mm');

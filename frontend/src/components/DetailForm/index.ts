@@ -1,0 +1,1 @@
+export { DetailForm } from './DetailForm';
